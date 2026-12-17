@@ -1,6 +1,4 @@
-```markdown
 # 🚆 RailGuard Pro
-
 ![Go Version](https://img.shields.io/badge/Go-1.22+-00ADD8?style=for-the-badge&logo=go)
 ![Fyne](https://img.shields.io/badge/UI-Fyne%20v2-0EA5E9?style=for-the-badge)
 ![SQLite](https://img.shields.io/badge/Database-SQLite%20(Embedded)-003B57?style=for-the-badge&logo=sqlite)
@@ -14,7 +12,7 @@
 ## 📸 Interface Preview
 
 ### Desktop Dispatch Console
-![RailGuard Pro Desktop Console](screenshots/desktop.png)
+![RailGuard Pro Desktop Console](assets/screenshots/image.png)
 
 ---
 
