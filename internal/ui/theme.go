@@ -10,41 +10,45 @@ import (
 type MyTheme struct{}
 
 var (
-	// Palette
-	white       = color.RGBA{R: 255, G: 255, B: 255, A: 255}
-	silver      = color.RGBA{R: 200, G: 200, B: 200, A: 255} // NEW: Visible Silver for Empty Wagons
-	railBlue    = color.RGBA{R: 0, G: 120, B: 215, A: 255}   // Brighter Blue for Loaded Wagons
-	darkOverlay = color.RGBA{R: 20, G: 25, B: 40, A: 230}    // Dark Background
-	orange      = color.RGBA{R: 255, G: 140, B: 0, A: 255}
+	colBg      = color.RGBA{R: 15, G: 23, B: 42, A: 255}   // Deep Slate #0F172A
+	colCard    = color.RGBA{R: 30, G: 41, B: 59, A: 255}   // Slate Card #1E293B
+	colInput   = color.RGBA{R: 22, G: 32, B: 50, A: 255}   // Crisp Input #162032
+	colBtn     = color.RGBA{R: 51, G: 65, B: 85, A: 255}   // Slate Button #334155
+	colPrimary = color.RGBA{R: 14, G: 165, B: 233, A: 255} // Sky Blue #0EA5E9
+	colSuccess = color.RGBA{R: 16, G: 185, B: 129, A: 255} // Emerald #10B981
+	colDanger  = color.RGBA{R: 239, G: 68, B: 68, A: 255}  // Rose Red #EF4444
+	colWarning = color.RGBA{R: 245, G: 158, B: 11, A: 255} // Amber #F59E0B
+	colText    = color.RGBA{R: 241, G: 245, B: 249, A: 255}
+	colMuted   = color.RGBA{R: 148, G: 163, B: 184, A: 255}
+	colSep     = color.RGBA{R: 51, G: 65, B: 85, A: 180}
 )
 
 func (m MyTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
 	switch name {
 	case theme.ColorNameBackground:
-		return darkOverlay
-
+		return colBg
+	case theme.ColorNameOverlayBackground, theme.ColorNameMenuBackground:
+		return colCard
 	case theme.ColorNameForeground:
-		return white
-
-	// --- BUTTON COLORS ---
+		return colText
 	case theme.ColorNameButton:
-		// Standard Button -> Used for "Empty Wagon"
-		// Now it returns Silver/Light Gray so it pops on dark background
-		return silver
-
+		return colBtn
 	case theme.ColorNamePrimary:
-		// Primary Button -> Used for "Loaded Wagon"
-		return railBlue
-
+		return colPrimary
+	case theme.ColorNameSuccess:
+		return colSuccess
+	case theme.ColorNameError:
+		return colDanger
+	case theme.ColorNameWarning:
+		return colWarning
 	case theme.ColorNameInputBackground:
-		return color.RGBA{R: 50, G: 60, B: 80, A: 255}
-
+		return colInput
 	case theme.ColorNamePlaceHolder:
-		return color.RGBA{R: 160, G: 160, B: 160, A: 255}
-
+		return colMuted
+	case theme.ColorNameSeparator:
+		return colSep
 	case theme.ColorNameScrollBar:
-		return orange
-
+		return colPrimary
 	default:
 		return theme.DarkTheme().Color(name, variant)
 	}
@@ -59,8 +63,14 @@ func (m MyTheme) Font(style fyne.TextStyle) fyne.Resource {
 }
 
 func (m MyTheme) Size(name fyne.ThemeSizeName) float32 {
-	if name == theme.SizeNameText {
-		return 11
+	switch name {
+	case theme.SizeNameText:
+		return 13
+	case theme.SizeNamePadding:
+		return 6
+	case theme.SizeNameInnerPadding:
+		return 8
+	default:
+		return theme.DefaultTheme().Size(name)
 	}
-	return theme.DefaultTheme().Size(name)
 }

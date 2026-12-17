@@ -6,7 +6,6 @@ import (
 	"railguard/internal/core/services"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/dialog"
 )
 
@@ -14,46 +13,37 @@ type App struct {
 	FyneApp    fyne.App
 	MainWindow fyne.Window
 
-	WagonRepo  ports.WagonRepository
-	Calculator *services.BrakeCalculatorService
-	Validator  *services.SafetyValidatorService
+	WagonRepo   ports.WagonRepository
+	HistoryRepo ports.HistoryRepository
+	Calculator  *services.BrakeCalculatorService
+	Validator   *services.SafetyValidatorService
 
 	CurrentTrain []domain.SelectedWagon
 	CurrentLocos []domain.Locomotive
 	CurrentSlope int
 }
 
-func NewApp(wRepo ports.WagonRepository, calc *services.BrakeCalculatorService, val *services.SafetyValidatorService) *App {
-	// os.Setenv("FYNE_FONT", "./assets/Vazir.ttf")
-
-	myApp := app.New()
-
-	// --- Apply Custom Theme ---
-	myApp.Settings().SetTheme(&MyTheme{})
-
-	myWindow := myApp.NewWindow("RailGuard Pro - Train Safety System")
+func NewApp(
+	fyneApp fyne.App,
+	wRepo ports.WagonRepository,
+	hRepo ports.HistoryRepository,
+	calc *services.BrakeCalculatorService,
+	val *services.SafetyValidatorService,
+) *App {
+	fyneApp.Settings().SetTheme(&MyTheme{})
+	myWindow := fyneApp.NewWindow("RailGuard Pro - Train Safety System")
 
 	application := &App{
-		FyneApp:      myApp,
+		FyneApp:      fyneApp,
 		MainWindow:   myWindow,
 		WagonRepo:    wRepo,
+		HistoryRepo:  hRepo,
 		Calculator:   calc,
 		Validator:    val,
 		CurrentSlope: 10,
 	}
 
 	dashboard := application.makeDashboard()
-
-	// --- Background Image Setup ---
-	// Ensure 'assets/background.jpg' exists in your project directory.
-	// bgImage := canvas.NewImageFromResource(resourceBackgroundJpg)
-	// bgImage.FillMode = canvas.ImageFillStretch
-	// // Set translucency to fade the image so text remains readable (0.70 = 70% visible)
-	// bgImage.Translucency = 0.60
-
-	// // Layering: Background at the bottom, Dashboard on top
-	// finalLayout := container.NewMax(bgImage, dashboard)
-
 	myWindow.SetContent(dashboard)
 	myWindow.Resize(fyne.NewSize(1000, 750))
 

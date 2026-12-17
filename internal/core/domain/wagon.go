@@ -1,10 +1,11 @@
 package domain
 
 type Wagon struct {
-	ID     int
-	Number int    // شماره واگن
-	Type   string // نوع واگن
-	Axles  int    // تعداد محور
+	ID        int
+	Number    int    // شماره واگن
+	RIVNumber int64  // شماره ۱۳ رقمی RIV (در صورت جستجو با RIV)
+	Type      string // نوع واگن
+	Axles     int    // تعداد محور
 
 	// --- Weights ---
 	WeightEmpty       float64 // وزن واگن خالی
@@ -52,4 +53,28 @@ type SelectedWagon struct {
 	// Computed Values for Calculation
 	EffectiveWeight      float64 // Final weight based on Load Status
 	EffectiveBrakeWeight float64 // Final brake weight based on Brake Health & Load
+}
+
+// RecalculateEffective computes EffectiveWeight and EffectiveBrakeWeight
+// based on load status and air brake health.
+func (sw *SelectedWagon) RecalculateEffective() {
+	if sw.IsLoaded {
+		sw.EffectiveWeight = sw.WagonSpec.WeightLoaded
+		sw.EffectiveBrakeWeight = sw.WagonSpec.BrakeWeightLoaded
+	} else {
+		sw.EffectiveWeight = sw.WagonSpec.WeightEmpty
+		sw.EffectiveBrakeWeight = sw.WagonSpec.BrakeWeightEmpty
+	}
+
+	if !sw.IsMainBrakeHealthy {
+		sw.EffectiveBrakeWeight = 0
+	}
+}
+
+// EffectiveHandBrakeWeight returns usable hand brake weight if the hand brake is healthy.
+func (sw SelectedWagon) EffectiveHandBrakeWeight() float64 {
+	if !sw.IsHandBrakeHealthy {
+		return 0
+	}
+	return sw.WagonSpec.HandBrakeWeight
 }

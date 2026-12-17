@@ -1,25 +1,44 @@
 package domain
 
-// Train represents the assembled train consisting of multiple wagons.
+// Train represents the assembled train consisting of locomotives and wagons.
 type Train struct {
-	Locomotives []Locomotive    `json:"locomotives"` // List of locomotives (usually 1, but can be more for double-heading)
-	Wagons      []SelectedWagon `json:"wagons"`
-	TotalWeight float64         `json:"total_weight"` // Sum of all wagons' weight
-	TotalBrake  float64         `json:"total_brake"`  // Sum of all wagons' brake weight
-	TotalLength float64         `json:"total_length"` // Sum of all wagons' length
-	AxleCount   int             `json:"axle_count"`   // Total number of axles
+	Locomotives      []Locomotive    `json:"locomotives"`
+	Wagons           []SelectedWagon `json:"wagons"`
+	TotalWeight      float64         `json:"total_weight"`
+	TotalBrake       float64         `json:"total_brake"`
+	TotalHandBrake   float64         `json:"total_hand_brake"`
+	TotalLength      float64         `json:"total_length"`
+	AxleCount        int             `json:"axle_count"`
+	BrokenBrakeCount int             `json:"broken_brake_count"`
 }
 
 // CalculationResult holds the final output of the brake calculation.
 type CalculationResult struct {
-	BrakePercentage int    `json:"brake_percentage"` // Calculated brake percentage
-	MaxSpeed        int    `json:"max_speed"`        // Max allowed speed based on rules
-	IsSafe          bool   `json:"is_safe"`          // True if the train is allowed to depart
-	Message         string `json:"message"`          // Error or success message
+	BrakePercentage     int      `json:"brake_percentage"`
+	HandBrakePercentage int      `json:"hand_brake_percentage"`
+	MaxSpeed            int      `json:"max_speed"`
+	IsSafe              bool     `json:"is_safe"`
+	Message             string   `json:"message"`
+	Warnings            []string `json:"warnings,omitempty"`
 }
 
 type DangerRule struct {
 	CodeA  string `json:"code_a"`
 	CodeB  string `json:"code_b"`
 	Status string `json:"status"` // "*", "+", "-", "1", "2"
+}
+
+// SafetyConflict describes a single dangerous goods separation violation.
+type SafetyConflict struct {
+	IndexA  int
+	IndexB  int
+	Message string
+}
+
+// ValidationResult aggregates all dangerous goods conflicts in the train.
+type ValidationResult struct {
+	IsSafe             bool
+	Conflicts          []SafetyConflict
+	ConflictingIndices map[int]bool
+	Summary            string
 }

@@ -1,78 +1,114 @@
 package services
 
 import (
+	"fmt"
 	"math"
 	"railguard/internal/core/domain"
 	"railguard/internal/core/ports"
 )
 
-// BrakeCalculatorService handles the core logic for train brake calculations.
 type BrakeCalculatorService struct {
 	ruleRepo ports.RuleRepository
 }
 
-// NewBrakeCalculatorService creates a new instance of the service.
 func NewBrakeCalculatorService(repo ports.RuleRepository) *BrakeCalculatorService {
 	return &BrakeCalculatorService{ruleRepo: repo}
 }
 
-// CalculateTrainParameters computes the total weight, brake weight, and validation.
-// FIX: Input type changed to []domain.SelectedWagon
-func (s *BrakeCalculatorService) CalculateTrainParameters(locos []domain.Locomotive, wagons []domain.SelectedWagon, slope int) (*domain.CalculationResult, *domain.Train, error) {
+// CalculateTrainParameters computes train weight, braking performance, and maximum safe speed.
+func (s *BrakeCalculatorService) CalculateTrainParameters(
+	locos []domain.Locomotive,
+	wagons []domain.SelectedWagon,
+	slope int,
+) (*domain.CalculationResult, *domain.Train, error) {
+
+	if slope < 0 {
+		return nil, nil, fmt.Errorf("track slope cannot be negative (%d)", slope)
+	}
 
 	train := &domain.Train{
 		Locomotives: locos,
-		Wagons:      wagons,
-		TotalWeight: 0,
-		TotalBrake:  0,
-		TotalLength: 0,
-		AxleCount:   0,
+		Wagons:      make([]domain.SelectedWagon, len(wagons)),
 	}
-	// 1. Calculate Locomotives
+	var warnings []string
+
+	// 1. Aggregate Locomotives
 	for _, loco := range locos {
 		train.TotalWeight += loco.Weight
 		train.TotalBrake += loco.BrakeWeight
-		train.TotalLength += 20 // Approx length if not specified, or add Length to struct
-		train.AxleCount += 6    // Usually 6 axles for main line locos
+		train.TotalLength += loco.EffectiveLength()
+		train.AxleCount += loco.EffectiveAxles()
 	}
 
-	// 2. Calculate Wagons (Existing logic)
-	for _, w := range wagons {
+	// 2. Aggregate Wagons (recalculate effective values defensively)
+	missingLengthCount := 0
+	for i, w := range wagons {
+		w.RecalculateEffective()
+		train.Wagons[i] = w
+
 		train.TotalWeight += w.EffectiveWeight
 		train.TotalBrake += w.EffectiveBrakeWeight
+		train.TotalHandBrake += w.EffectiveHandBrakeWeight()
 		train.TotalLength += w.WagonSpec.Length
 		train.AxleCount += w.WagonSpec.Axles
+
+		if !w.IsMainBrakeHealthy {
+			train.BrokenBrakeCount++
+		}
+		if w.WagonSpec.Length <= 0 {
+			missingLengthCount++
+		}
 	}
 
-	if train.TotalWeight == 0 {
+	if missingLengthCount > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d wagon(s) have missing length in registry; total length may be underestimated.", missingLengthCount))
+	}
+	if train.BrokenBrakeCount > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d wagon(s) have isolated/broken air brakes.", train.BrokenBrakeCount))
+	}
+
+	if train.TotalWeight <= 0 {
 		return &domain.CalculationResult{
-			IsSafe:  false,
-			Message: "Train weight is zero.",
+			IsSafe:   false,
+			Message:  "Train has zero weight. Add at least one locomotive or wagon.",
+			Warnings: warnings,
 		}, train, nil
 	}
 
-	// 2. Calculate Brake Percentage formula: (TotalBrake / TotalWeight) * 100
-	rawPercentage := (train.TotalBrake / train.TotalWeight) * 100
-	brakePercentage := int(math.Floor(rawPercentage)) // Round down to be safe
+	// 3. Brake Percentages (round down for fail-safe margin)
+	brakePercentage := int(math.Floor((train.TotalBrake / train.TotalWeight) * 100.0))
+	handBrakePercentage := int(math.Floor((train.TotalHandBrake / train.TotalWeight) * 100.0))
 
-	// 3. Get Max Speed from Rules (Database)
+	if slope > 30 {
+		return &domain.CalculationResult{
+			BrakePercentage:     brakePercentage,
+			HandBrakePercentage: handBrakePercentage,
+			MaxSpeed:            0,
+			IsSafe:              false,
+			Message:             fmt.Sprintf("Track slope %d‰ exceeds the official braking table limit (max 30‰).", slope),
+			Warnings:            warnings,
+		}, train, nil
+	}
+
+	// 4. Query Official Braking Table
 	maxSpeed, err := s.ruleRepo.GetMaxSpeed(slope, brakePercentage)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// 4. Determine Safety
 	result := &domain.CalculationResult{
-		BrakePercentage: brakePercentage,
-		MaxSpeed:        maxSpeed,
+		BrakePercentage:     brakePercentage,
+		HandBrakePercentage: handBrakePercentage,
+		MaxSpeed:            maxSpeed,
+		Warnings:            warnings,
 	}
 
 	if maxSpeed > 0 {
 		result.IsSafe = true
-		result.Message = "Train is safe to depart."
+		result.Message = fmt.Sprintf("Train is safe to depart at up to %d km/h (Brake: %d%%).", maxSpeed, brakePercentage)
 	} else {
 		result.IsSafe = false
-		result.Message = "Brake percentage is insufficient for this slope."
+		result.Message = fmt.Sprintf("Insufficient braking (%d%%) for slope %d‰.", brakePercentage, slope)
 	}
 
 	return result, train, nil

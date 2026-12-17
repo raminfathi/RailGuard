@@ -1,23 +1,22 @@
-# Binaries
+# Binaries & Build Outputs
 *.exe
 *.dll
 *.so
 *.dylib
 *.apk
 *.aab
-
-# Output folder for builds
+railguard
 fyne-cross/
-bin/
 
-# Database (We don't want to upload real data)
+# Generated PDFs & Runtime Databases
+*.pdf
 *.db
-*.db-journal
+*.db-wal
+*.db-shm
+!internal/adapter/storage/sqlite/seed/railguard_seed.db
 
-# IDEs
+# IDE & OS
 .vscode/
 .idea/
-
-# OS specific
 .DS_Store
 Thumbs.db

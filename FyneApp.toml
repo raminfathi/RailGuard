@@ -1,0 +1,8 @@
+Website = "https://github.com/raminfathi/RailGuard"
+
+[Details]
+  Icon = "Icon.png"
+  Name = "RailGuard Pro"
+  ID = "com.ramin.railguard"
+  Version = "1.1.0"
+  Build = 2
