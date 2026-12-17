@@ -101,4 +101,3 @@ RailGuard Pro is an engineering and operational assistance tool. All train compo
 ## 📄 License
 
 Distributed under the **MIT License**. See [LICENSE](LICENSE) for more information.
-```
