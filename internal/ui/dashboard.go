@@ -46,7 +46,7 @@ func cleanDigits(s string) string {
 func decodeWagonInfo(raw string) string {
 	s := cleanDigits(raw)
 	if len(s) == 0 {
-		return "Type 6/7-digit Wagon No (e.g. 140001) or 13-digit RIV (e.g. 2300962910001)"
+		return "Enter 6/7-digit Wagon No or 13-digit RIV"
 	}
 	if len(s) > 7 {
 		return fmt.Sprintf("RIV / UIC Mode (%d digits)...", len(s))
@@ -79,28 +79,34 @@ func makeCard(accent color.Color, content fyne.CanvasObject) fyne.CanvasObject {
 }
 
 // makeKPICard builds a compact dashboard metric tile.
-func makeKPICard(title string, accent color.Color) (fyne.CanvasObject, *canvas.Text, *widget.Label, *canvas.Rectangle) {
+func makeKPICard(title string, accent color.Color, compact bool) (fyne.CanvasObject, *canvas.Text, *widget.Label, *canvas.Rectangle) {
 	bg := canvas.NewRectangle(colCard)
 	bar := canvas.NewRectangle(accent)
 	bar.SetMinSize(fyne.NewSize(0, 3))
 
 	lblTitle := canvas.NewText(title, colMuted)
 	lblTitle.TextSize = 11
+	if compact {
+		lblTitle.TextSize = 10
+	}
 	lblTitle.TextStyle = fyne.TextStyle{Bold: true}
 
 	lblValue := canvas.NewText("—", colText)
 	lblValue.TextSize = 18
+	if compact {
+		lblValue.TextSize = 16
+	}
 	lblValue.TextStyle = fyne.TextStyle{Bold: true}
 
 	lblSub := widget.NewLabel("")
-	lblSub.TextStyle = fyne.TextStyle{Italic: false}
+	lblSub.Wrapping = fyne.TextWrapWord
 
 	inner := container.NewPadded(container.NewVBox(lblTitle, lblValue, lblSub))
 	card := container.NewStack(bg, container.NewBorder(bar, nil, nil, nil, inner))
 	return card, lblValue, lblSub, bar
 }
 
-func (a *App) makeLegend() fyne.CanvasObject {
+func (a *App) makeLegend(isMobile bool) fyne.CanvasObject {
 	makeBadge := func(c color.Color, text string) fyne.CanvasObject {
 		dot := canvas.NewRectangle(c)
 		dot.SetMinSize(fyne.NewSize(10, 10))
@@ -108,6 +114,23 @@ func (a *App) makeLegend() fyne.CanvasObject {
 		lbl.TextSize = 11
 		return container.NewHBox(container.NewCenter(dot), lbl)
 	}
+
+	if isMobile {
+		row1 := container.NewHBox(
+			makeBadge(colSuccess, "Loco"),
+			layout.NewSpacer(),
+			makeBadge(colPrimary, "Loaded"),
+			layout.NewSpacer(),
+			makeBadge(colBtn, "Empty"),
+		)
+		row2 := container.NewHBox(
+			makeBadge(colWarning, "Broken Brake"),
+			layout.NewSpacer(),
+			makeBadge(colDanger, "Danger / Conflict"),
+		)
+		return container.NewVBox(row1, row2)
+	}
+
 	return container.NewHBox(
 		makeBadge(colSuccess, "Loco"),
 		widget.NewLabel("  "),
@@ -150,48 +173,69 @@ func (a *App) hasWagonNumber(num int) bool {
 }
 
 func (a *App) makeDashboard() fyne.CanvasObject {
+	isMobile := fyne.CurrentDevice().IsMobile()
+
 	// --- 1. TOP HEADER BAR ---
 	appTitle := canvas.NewText("RAILGUARD PRO", colPrimary)
 	appTitle.TextSize = 18
+	if isMobile {
+		appTitle.TextSize = 16
+	}
 	appTitle.TextStyle = fyne.TextStyle{Bold: true}
-	appSub := canvas.NewText("Railway Brake & Dangerous Goods Dispatch Console", colMuted)
-	appSub.TextSize = 11
 
 	slopeEntry := widget.NewEntry()
 	slopeEntry.SetText(strconv.Itoa(a.CurrentSlope))
 	slopeEntry.SetPlaceHolder("0-30")
-	slopeWrap := container.NewGridWrap(fyne.NewSize(85, 36), slopeEntry)
+	slopeWidth := float32(85)
+	if isMobile {
+		slopeWidth = 68
+	}
+	slopeWrap := container.NewGridWrap(fyne.NewSize(slopeWidth, 36), slopeEntry)
 	slopeBox := container.NewHBox(
 		widget.NewLabelWithStyle("Slope (‰):", fyne.TextAlignTrailing, fyne.TextStyle{Bold: true}),
 		slopeWrap,
 	)
 
-	headerBar := container.NewBorder(nil, nil,
-		container.NewVBox(appTitle, appSub),
-		container.NewCenter(slopeBox),
-	)
+	var headerBar fyne.CanvasObject
+	if isMobile {
+		headerBar = container.NewBorder(nil, nil,
+			container.NewCenter(appTitle),
+			container.NewCenter(slopeBox),
+		)
+	} else {
+		appSub := canvas.NewText("Railway Brake & Dangerous Goods Dispatch Console", colMuted)
+		appSub.TextSize = 11
+		headerBar = container.NewBorder(nil, nil,
+			container.NewVBox(appTitle, appSub),
+			container.NewCenter(slopeBox),
+		)
+	}
 
-	// --- 2. FOUR LIVE KPI TELEMETRY CARDS ---
-	cardWeight, valWeight, subWeight, _ := makeKPICard("WEIGHT & LENGTH", colPrimary)
-	cardBrake, valBrake, subBrake, _ := makeKPICard("BRAKING POWER", colWarning)
-	cardSpeed, valSpeed, subSpeed, barSpeed := makeKPICard("MAX SAFE SPEED", colSuccess)
-	cardSafety, valSafety, subSafety, barSafety := makeKPICard("DISPATCH STATUS", colSuccess)
+	// --- 2. FOUR LIVE KPI TELEMETRY CARDS (2x2 on Mobile, 4x1 on Desktop) ---
+	cardWeight, valWeight, subWeight, _ := makeKPICard("WEIGHT & LENGTH", colPrimary, isMobile)
+	cardBrake, valBrake, subBrake, _ := makeKPICard("BRAKING POWER", colWarning, isMobile)
+	cardSpeed, valSpeed, subSpeed, barSpeed := makeKPICard("MAX SAFE SPEED", colSuccess, isMobile)
+	cardSafety, valSafety, subSafety, barSafety := makeKPICard("DISPATCH STATUS", colSuccess, isMobile)
 
 	valWeight.Text = "0.0 t"
 	subWeight.SetText("0.0 m | 0 Axles")
 	valBrake.Text = "0 %"
-	subBrake.SetText("Hand Brake: 0 %")
+	subBrake.SetText("Hand: 0 %")
 	valSpeed.Text = "— km/h"
 	subSpeed.SetText("Slope: 10‰")
 	valSafety.Text = "READY"
 	subSafety.SetText("Add loco & wagons")
 
-	kpiGrid := container.NewGridWithColumns(4, cardWeight, cardBrake, cardSpeed, cardSafety)
+	kpiCols := 4
+	if isMobile {
+		kpiCols = 2
+	}
+	kpiGrid := container.NewGridWithColumns(kpiCols, cardWeight, cardBrake, cardSpeed, cardSafety)
 
 	// --- 3. VISUAL TRAIN COMPOSITION TRACK ---
 	trainObjectsBox := container.NewHBox()
 	visualScroll := container.NewHScroll(container.NewVBox(layout.NewSpacer(), trainObjectsBox, layout.NewSpacer()))
-	visualScroll.SetMinSize(fyne.NewSize(0, 78))
+	visualScroll.SetMinSize(fyne.NewSize(0, 74))
 
 	parseSlope := func() (int, error) {
 		s, err := strconv.Atoi(cleanDigits(slopeEntry.Text))
@@ -206,7 +250,7 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 		trainObjectsBox.Objects = nil
 		valRes := a.Validator.ValidateCompositionDetailed(a.CurrentTrain)
 
-		// Render Locomotives (compact centered pills)
+		// Render Locomotives
 		for i, l := range a.CurrentLocos {
 			currentLoco := l
 			idx := i
@@ -272,7 +316,11 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 		}
 
 		if len(a.CurrentLocos) == 0 && len(a.CurrentTrain) == 0 {
-			emptyHint := canvas.NewText("  No vehicles in composition yet — add a locomotive or wagon above.", colMuted)
+			hintTxt := "  No vehicles yet — add a locomotive or wagon."
+			if !isMobile {
+				hintTxt = "  No vehicles in composition yet — add a locomotive or wagon above."
+			}
+			emptyHint := canvas.NewText(hintTxt, colMuted)
 			emptyHint.TextSize = 12
 			trainObjectsBox.Add(container.NewCenter(emptyHint))
 		}
@@ -283,7 +331,7 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 			valWeight.Text = "0.0 t"
 			subWeight.SetText("0.0 m | 0 Axles")
 			valBrake.Text = "0 %"
-			subBrake.SetText("Hand Brake: 0 %")
+			subBrake.SetText("Hand: 0 %")
 			valSpeed.Text = "— km/h"
 			valSpeed.Color = colText
 			subSpeed.SetText(fmt.Sprintf("Slope: %d‰", a.CurrentSlope))
@@ -301,10 +349,10 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 
 		slope, err := parseSlope()
 		if err != nil {
-			valSafety.Text = "INVALID SLOPE"
+			valSafety.Text = "INVALID"
 			valSafety.Color = colWarning
 			barSafety.FillColor = colWarning
-			subSafety.SetText("Enter 0 - 30")
+			subSafety.SetText("Slope must be 0-30")
 			valSafety.Refresh()
 			barSafety.Refresh()
 			return
@@ -323,7 +371,7 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 		}
 
 		valWeight.Text = fmt.Sprintf("%.1f t", train.TotalWeight)
-		subWeight.SetText(fmt.Sprintf("%.1f m | %d Axles | %d Wagons", train.TotalLength, train.AxleCount, len(train.Wagons)))
+		subWeight.SetText(fmt.Sprintf("%.1fm | %d Axles | %d Wg", train.TotalLength, train.AxleCount, len(train.Wagons)))
 		valBrake.Text = fmt.Sprintf("%d %%", res.BrakePercentage)
 		subBrake.SetText(fmt.Sprintf("Air: %.0ft | Hand: %d%%", train.TotalBrake, res.HandBrakePercentage))
 
@@ -341,17 +389,17 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 			valSafety.Text = "CONFLICT"
 			valSafety.Color = colDanger
 			barSafety.FillColor = colDanger
-			subSafety.SetText(fmt.Sprintf("%d dangerous goods issue(s)", len(valRes.Conflicts)))
+			subSafety.SetText(fmt.Sprintf("%d danger issue(s)", len(valRes.Conflicts)))
 		} else if !res.IsSafe {
-			valSafety.Text = "UNSAFE BRAKE"
+			valSafety.Text = "UNSAFE"
 			valSafety.Color = colDanger
 			barSafety.FillColor = colDanger
-			subSafety.SetText("Insufficient braking power")
+			subSafety.SetText("Low braking power")
 		} else {
 			valSafety.Text = "SAFE"
 			valSafety.Color = colSuccess
 			barSafety.FillColor = colSuccess
-			subSafety.SetText("Cleared for dispatch")
+			subSafety.SetText("Cleared to depart")
 		}
 
 		valWeight.Refresh()
@@ -368,8 +416,13 @@ func (a *App) makeDashboard() fyne.CanvasObject {
 
 	// --- 4. WAGON & RIV SEARCH PANEL ---
 	wagonNumEntry := widget.NewEntry()
-	wagonNumEntry.SetPlaceHolder("Wagon No (6-7 digits, e.g. 140001) or RIV No (13 digits, e.g. 2300962910001)")
-	searchFeedback := widget.NewLabel("Type 6/7-digit Wagon No or 13-digit RIV number...")
+	if isMobile {
+		wagonNumEntry.SetPlaceHolder("Wagon (6-7 digits) or RIV (13 digits)")
+	} else {
+		wagonNumEntry.SetPlaceHolder("Wagon No (6-7 digits, e.g. 140001) or RIV No (13 digits, e.g. 2300962910001)")
+	}
+	searchFeedback := widget.NewLabel("Enter 6/7-digit Wagon No or 13-digit RIV")
+	searchFeedback.Wrapping = fyne.TextWrapWord
 
 	var matchedWagon *domain.Wagon
 
@@ -419,8 +472,14 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 			w.BogieType, w.SpringType, w.BearingType, w.CouplingType,
 			w.WheelDiameter, w.BogiePivotDistance)
 
-		scroll := container.NewVScroll(widget.NewLabel(details))
-		scroll.SetMinSize(fyne.NewSize(420, 420))
+		lbl := widget.NewLabel(details)
+		lbl.Wrapping = fyne.TextWrapWord
+		scroll := container.NewVScroll(lbl)
+		if isMobile {
+			scroll.SetMinSize(fyne.NewSize(280, 360))
+		} else {
+			scroll.SetMinSize(fyne.NewSize(420, 420))
+		}
 		dialog.ShowCustom("Wagon Technical Sheet", "Close", scroll, a.MainWindow)
 	})
 	infoBtn.Disable()
@@ -444,7 +503,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 				infoBtn.Enable()
 				return
 			}
-			searchFeedback.SetText("❌ Not found in fleet registry (check Wagon No or RIV)")
+			searchFeedback.SetText("❌ Not found in fleet registry")
 		}
 		addWagonBtn.Disable()
 		infoBtn.Disable()
@@ -472,7 +531,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 	}
 
 	// --- 5. LOCOMOTIVE PANEL ---
-	addLocoBtn := widget.NewButtonWithIcon("Add Locomotive", theme.ContentAddIcon(), func() {
+	addLocoBtn := widget.NewButtonWithIcon("Add Loco", theme.ContentAddIcon(), func() {
 		presets := domain.PresetLocomotives()
 		presetNames := make([]string, 0, len(presets)+1)
 		for _, p := range presets {
@@ -487,9 +546,9 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		brakeEntry := widget.NewEntry()
 		lengthEntry := widget.NewEntry()
 		axlesEntry := widget.NewEntry()
-		hotCheck := widget.NewCheck("Active (Hot)", nil)
+		hotCheck := widget.NewCheck("Hot", nil)
 		hotCheck.SetChecked(true)
-		brakeCheck := widget.NewCheck("Air Brake Healthy", nil)
+		brakeCheck := widget.NewCheck("Brake OK", nil)
 		brakeCheck.SetChecked(true)
 
 		applyPreset := func(name string) {
@@ -513,10 +572,10 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 			widget.NewFormItem("Model:", idEntry),
 			widget.NewFormItem("Number:", numEntry),
 			widget.NewFormItem("Weight (t):", weightEntry),
-			widget.NewFormItem("Brake Weight (t):", brakeEntry),
+			widget.NewFormItem("Brake (t):", brakeEntry),
 			widget.NewFormItem("Length (m):", lengthEntry),
 			widget.NewFormItem("Axles:", axlesEntry),
-			widget.NewFormItem("Operation:", container.NewHBox(hotCheck, brakeCheck)),
+			widget.NewFormItem("Status:", container.NewHBox(hotCheck, brakeCheck)),
 		}, func(ok bool) {
 			if !ok {
 				return
@@ -554,7 +613,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		if len(a.CurrentLocos) == 0 && len(a.CurrentTrain) == 0 {
 			return
 		}
-		dialog.ShowConfirm("Clear Train", "Remove all locomotives and wagons from current train?", func(ok bool) {
+		dialog.ShowConfirm("Clear Train", "Remove all locomotives and wagons?", func(ok bool) {
 			if ok {
 				a.CurrentLocos = nil
 				a.CurrentTrain = nil
@@ -565,7 +624,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 	clearBtn.Importance = widget.DangerImportance
 
 	// --- 6. ACTION BUTTONS ---
-	calcBtn := widget.NewButtonWithIcon("FULL REPORT", theme.ConfirmIcon(), func() {
+	calcBtn := widget.NewButtonWithIcon("REPORT", theme.ConfirmIcon(), func() {
 		slope, err := parseSlope()
 		if err != nil {
 			a.ShowError(err)
@@ -598,7 +657,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		if len(res.Warnings) > 0 {
 			body += "\n\n⚠️ Warnings:\n• " + strings.Join(res.Warnings, "\n• ")
 		}
-		dialog.ShowInformation("Safety Calculation Report", body, a.MainWindow)
+		dialog.ShowInformation("Safety Report", body, a.MainWindow)
 	})
 	calcBtn.Importance = widget.HighImportance
 
@@ -629,7 +688,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		})
 	})
 
-	pdfBtn := widget.NewButtonWithIcon("PDF LICENSE", theme.FileIcon(), func() {
+	pdfBtn := widget.NewButtonWithIcon("PDF", theme.FileIcon(), func() {
 		if len(a.CurrentTrain) == 0 {
 			a.ShowError(errors.New("add at least one wagon before generating a brake license"))
 			return
@@ -659,7 +718,7 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		org := widget.NewEntry()
 		dst := widget.NewEntry()
 
-		dialog.ShowForm("Generate Brake License", "Save PDF...", "Cancel", []*widget.FormItem{
+		dialog.ShowForm("Brake License PDF", "Save PDF", "Cancel", []*widget.FormItem{
 			widget.NewFormItem("Train No:", tn),
 			widget.NewFormItem("Driver:", dr),
 			widget.NewFormItem("Train Boss:", bs),
@@ -698,18 +757,61 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 		}, a.MainWindow)
 	})
 
-	// --- 7. SLEEK COMPACT LAYOUT ASSEMBLY ---
+	// --- 7. RESPONSIVE LAYOUT ASSEMBLY (Mobile vs Desktop) ---
+	var wagonCard, locoCard, trackCard, actionBar fyne.CanvasObject
+
+	if isMobile {
+		wagonCard = makeCard(colPrimary, container.NewVBox(
+			widget.NewLabelWithStyle("Add Wagon (Wagon No / RIV)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			wagonNumEntry,
+			container.NewGridWithColumns(2, infoBtn, addWagonBtn),
+			searchFeedback,
+		))
+
+		locoCard = makeCard(colSuccess, container.NewGridWithColumns(2, addLocoBtn, clearBtn))
+
+		trackTitle := canvas.NewText("TRAIN COMPOSITION (Tap vehicle to edit)", colMuted)
+		trackTitle.TextSize = 11
+		trackTitle.TextStyle = fyne.TextStyle{Bold: true}
+		trackCard = makeCard(colWarning, container.NewVBox(
+			trackTitle,
+			a.makeLegend(true),
+			widget.NewSeparator(),
+			visualScroll,
+		))
+
+		actionBar = container.NewGridWithColumns(2, historyBtn, saveBtn, pdfBtn, calcBtn)
+
+		refreshVisuals()
+
+		// Scrollable body on mobile so everything stays crisp even with virtual keyboard open
+		mobileBody := container.NewVScroll(container.NewPadded(container.NewVBox(
+			headerBar,
+			widget.NewSeparator(),
+			kpiGrid,
+			wagonCard,
+			locoCard,
+			trackCard,
+		)))
+		return container.NewBorder(nil, container.NewPadded(actionBar), nil, nil, mobileBody)
+	}
+
+	// Desktop layout (4-column KPI & action bar)
+	pdfBtn.SetText("PDF LICENSE")
+	calcBtn.SetText("FULL REPORT")
+	addLocoBtn.SetText("Add Locomotive")
+
 	searchRow := container.NewBorder(nil, nil, nil,
 		container.NewHBox(infoBtn, addWagonBtn),
 		wagonNumEntry,
 	)
-	wagonCard := makeCard(colPrimary, container.NewVBox(
+	wagonCard = makeCard(colPrimary, container.NewVBox(
 		widget.NewLabelWithStyle("Add Wagon (by Wagon Number or 13-digit RIV)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		searchRow,
 		searchFeedback,
 	))
 
-	locoCard := makeCard(colSuccess, container.NewHBox(
+	locoCard = makeCard(colSuccess, container.NewHBox(
 		widget.NewLabelWithStyle("Locomotives & Reset:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		layout.NewSpacer(),
 		addLocoBtn,
@@ -719,13 +821,13 @@ Wheel: %.0f mm | Pivot Dist: %.2f m`,
 	trackTitle := canvas.NewText("TRAIN COMPOSITION DIAGRAM (Click any vehicle to edit / reorder)", colMuted)
 	trackTitle.TextSize = 11
 	trackTitle.TextStyle = fyne.TextStyle{Bold: true}
-	trackCard := makeCard(colWarning, container.NewBorder(
-		container.NewVBox(trackTitle, a.makeLegend(), widget.NewSeparator()),
+	trackCard = makeCard(colWarning, container.NewBorder(
+		container.NewVBox(trackTitle, a.makeLegend(false), widget.NewSeparator()),
 		nil, nil, nil,
 		visualScroll,
 	))
 
-	actionBar := container.NewGridWithColumns(4, historyBtn, saveBtn, pdfBtn, calcBtn)
+	actionBar = container.NewGridWithColumns(4, historyBtn, saveBtn, pdfBtn, calcBtn)
 
 	topSection := container.NewVBox(
 		headerBar,
@@ -810,8 +912,8 @@ func (a *App) showHistoryDialog(loadCallback func()) {
 			lblDetails := textBox.Objects[1].(*widget.Label)
 
 			dateStr := h.CreatedAt.Format("2006-01-02 15:04")
-			lblTitle.SetText(fmt.Sprintf("Train #%s | Driver: %s", h.TrainNumber, h.DriverName))
-			lblDetails.SetText(fmt.Sprintf("%s | Slope: %d‰ | Weight: %.0f t | Speed: %d km/h", dateStr, h.Slope, h.TotalWeight, h.MaxSpeed))
+			lblTitle.SetText(fmt.Sprintf("Train #%s | %s", h.TrainNumber, h.DriverName))
+			lblDetails.SetText(fmt.Sprintf("%s | %d‰ | %.0ft | %d km/h", dateStr, h.Slope, h.TotalWeight, h.MaxSpeed))
 
 			itemID := h.ID
 			delBtn.Importance = widget.DangerImportance
@@ -852,7 +954,11 @@ func (a *App) showHistoryDialog(loadCallback func()) {
 	}
 
 	d = dialog.NewCustom("Saved Trains History", "Close", container.NewMax(list), a.MainWindow)
-	d.Resize(fyne.NewSize(520, 600))
+	if !fyne.CurrentDevice().IsMobile() {
+		d.Resize(fyne.NewSize(520, 600))
+	} else {
+		d.Resize(fyne.NewSize(340, 500))
+	}
 	d.Show()
 }
 
@@ -985,14 +1091,18 @@ func (a *App) openWagonEditForm(wagon domain.SelectedWagon, index int, refresh f
 	saveBtn.Importance = widget.HighImportance
 
 	form := widget.NewForm(
-		widget.NewFormItem("Load Status:", loadRadio),
-		widget.NewFormItem("Braking Systems:", container.NewVBox(checkMainBrake, checkHandBrake, checkHandle)),
-		widget.NewFormItem("Cargo Type:", container.NewVBox(checkDangerous, dangerSelect, dangerDescLbl)),
+		widget.NewFormItem("Load:", loadRadio),
+		widget.NewFormItem("Brakes:", container.NewVBox(checkMainBrake, checkHandBrake, checkHandle)),
+		widget.NewFormItem("Hazard:", container.NewVBox(checkDangerous, dangerSelect, dangerDescLbl)),
 	)
 
-	content := container.NewVBox(form, widget.NewSeparator(), container.NewHBox(extraButtons...), widget.NewSeparator(), saveBtn)
-	d = dialog.NewCustom("Wagon Config #"+strconv.Itoa(wagon.WagonSpec.Number), "Cancel", content, a.MainWindow)
-	d.Resize(fyne.NewSize(420, 560))
+	content := container.NewVScroll(container.NewVBox(form, widget.NewSeparator(), container.NewHBox(extraButtons...), widget.NewSeparator(), saveBtn))
+	d = dialog.NewCustom("Wagon #"+strconv.Itoa(wagon.WagonSpec.Number), "Cancel", content, a.MainWindow)
+	if !fyne.CurrentDevice().IsMobile() {
+		d.Resize(fyne.NewSize(420, 560))
+	} else {
+		d.Resize(fyne.NewSize(330, 480))
+	}
 	d.Show()
 }
 
