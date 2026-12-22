@@ -4,5 +4,5 @@ Website = "https://github.com/raminfathi/RailGuard"
   Icon = "Icon.png"
   Name = "RailGuard Pro"
   ID = "com.ramin.railguard"
-  Version = "1.1.1"
-  Build = 3
+  Version = "1.1.2"
+  Build = 4
